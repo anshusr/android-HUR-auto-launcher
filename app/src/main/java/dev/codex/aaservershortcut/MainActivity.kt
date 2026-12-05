@@ -38,10 +38,10 @@ class MainActivity : Activity() {
         layout.addView(Button(this).apply {
             text = "Save car Bluetooth MAC"
             setOnClickListener {
-                if (android.os.Build.VERSION.SDK_INT >= 31 && checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                val value = macInput.text.toString().trim()
+                if (value.isNotBlank() && android.os.Build.VERSION.SDK_INT >= 31 && checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
                     requestPermissions(arrayOf(android.Manifest.permission.BLUETOOTH_CONNECT), 42)
                 }
-                val value = macInput.text.toString().trim()
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_CAR_MAC, value).apply()
                 toast(if (value.isBlank()) "Bluetooth auto-trigger disabled" else "Car Bluetooth MAC saved")
             }

@@ -1,12 +1,14 @@
 package dev.codex.aaservershortcut
 
 import android.Manifest
+import android.app.ActivityOptions
+import android.app.PendingIntent
+import android.bluetooth.BluetoothDevice
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import android.bluetooth.BluetoothDevice
 
 class CarBluetoothReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -28,8 +30,18 @@ class CarBluetoothReceiver : BroadcastReceiver() {
         try {
             val router = Intent(context, ShortcutRouterActivity::class.java)
                 .putExtra(Flow.EXTRA_MODE, mode)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(router)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            val creatorOptions = ActivityOptions.makeBasic()
+            if (Build.VERSION.SDK_INT >= 35) {
+                creatorOptions.setPendingIntentCreatorBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+            }
+            val pendingIntent = PendingIntent.getActivity(context, mode.hashCode(), router, flags, creatorOptions.toBundle())
+            val senderOptions = ActivityOptions.makeBasic()
+            if (Build.VERSION.SDK_INT >= 34) {
+                senderOptions.setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+            }
+            pendingIntent.send(context, 0, null, null, null, null, senderOptions.toBundle())
         } catch (_: Throwable) { }
     }
 }

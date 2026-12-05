@@ -9,13 +9,10 @@ object ToggleState {
         armedAt = System.currentTimeMillis()
     }
 
-    @Synchronized fun consumeIfFresh(): String? {
-        val result = mode
-        if (result == null || System.currentTimeMillis() - armedAt > 10_000L) {
-            mode = null
-            return null
-        }
-        mode = null
-        return result
+    @Synchronized fun isFresh(value: String, timestamp: Long): Boolean =
+        mode == value && armedAt == timestamp && System.currentTimeMillis() - timestamp <= 10_000L
+
+    @Synchronized fun clear(value: String, timestamp: Long) {
+        if (mode == value && armedAt == timestamp) mode = null
     }
 }

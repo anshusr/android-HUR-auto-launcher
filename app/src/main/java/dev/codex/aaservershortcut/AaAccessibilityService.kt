@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import java.util.ArrayDeque
 
 class AaAccessibilityService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
@@ -12,14 +13,17 @@ class AaAccessibilityService : AccessibilityService() {
     private var menuClickedAt = 0L
     private var menuAttempted = false
     private var completed = false
+    private var activeTimestamp = 0L
 
     override fun onServiceConnected() { reset() }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        val mode = ToggleState.mode ?: return
-        if (System.currentTimeMillis() - ToggleState.armedAt > 10_000L) { ToggleState.mode = null; reset(); return }
+        val mode = ToggleState.mode
+        if (mode == null) { reset(); return }
+        val timestamp = ToggleState.armedAt
+        if (!ToggleState.isFresh(mode, timestamp)) { ToggleState.clear(mode, timestamp); reset(); return }
+        if (activeMode != mode || activeTimestamp != timestamp) { reset(); activeMode = mode; activeTimestamp = timestamp }
         if (event?.packageName?.toString() != "com.google.android.projection.gearhead" || completed) return
-        if (activeMode != mode) { reset(); activeMode = mode }
         processCurrentWindow(mode)
     }
 
@@ -27,7 +31,7 @@ class AaAccessibilityService : AccessibilityService() {
         val root = rootInActiveWindow ?: return
         try {
             if (!menuAttempted) {
-                val more = findNode(root, "More options") ?: findNode(root, "More")
+                val more = findNode(root, "More options")
                 if (more != null) {
                     try { menuAttempted = clickNodeOrParent(more) } finally { more.recycle() }
                     if (menuAttempted) { menuClickedAt = System.currentTimeMillis(); schedulePoll(mode); return }
@@ -47,8 +51,8 @@ class AaAccessibilityService : AccessibilityService() {
     }
 
     private fun pollMenu(mode: String) {
-        if (completed || ToggleState.mode != mode) return
-        if (System.currentTimeMillis() - ToggleState.armedAt > 10_000L) { ToggleState.mode = null; reset(); return }
+        if (completed || ToggleState.mode != mode || ToggleState.armedAt != activeTimestamp) return
+        if (!ToggleState.isFresh(mode, activeTimestamp)) { ToggleState.clear(mode, activeTimestamp); reset(); return }
         val root = rootInActiveWindow
         if (root != null) {
             try {
@@ -57,7 +61,7 @@ class AaAccessibilityService : AccessibilityService() {
             } finally { root.recycle() }
         }
         if (System.currentTimeMillis() - menuClickedAt < 3_000L) schedulePoll(mode)
-        else { completed = true; ToggleState.mode = null }
+        else { completed = true; ToggleState.clear(mode, activeTimestamp) }
     }
 
     private fun tryMenuAction(root: AccessibilityNodeInfo, mode: String): Boolean {
@@ -69,13 +73,20 @@ class AaAccessibilityService : AccessibilityService() {
     }
 
     private fun findNode(root: AccessibilityNodeInfo, label: String): AccessibilityNodeInfo? {
-        val found = try { root.findAccessibilityNodeInfosByText(label) } catch (_: Throwable) { null } ?: return null
-        var match: AccessibilityNodeInfo? = null
-        for (node in found) {
-            if (match == null && node.text?.toString()?.contains(label, ignoreCase = true) == true) match = node
-            else node.recycle()
+        val pending = ArrayDeque<AccessibilityNodeInfo>()
+        for (index in 0 until root.childCount) root.getChild(index)?.let(pending::addLast)
+        while (pending.isNotEmpty()) {
+            val node = pending.removeFirst()
+            val matches = node.text?.toString()?.contains(label, ignoreCase = true) == true ||
+                node.contentDescription?.toString()?.contains(label, ignoreCase = true) == true
+            if (matches) {
+                while (pending.isNotEmpty()) pending.removeFirst().recycle()
+                return node
+            }
+            for (index in 0 until node.childCount) node.getChild(index)?.let(pending::addLast)
+            node.recycle()
         }
-        return match
+        return null
     }
 
     private fun hasNode(root: AccessibilityNodeInfo, label: String): Boolean {
@@ -102,13 +113,13 @@ class AaAccessibilityService : AccessibilityService() {
 
     private fun complete() {
         completed = true
-        ToggleState.mode = null
+        ToggleState.clear(activeMode ?: return, activeTimestamp)
         handler.removeCallbacksAndMessages(null)
         performGlobalAction(GLOBAL_ACTION_HOME)
     }
 
     private fun reset() {
-        activeMode = null; menuClickedAt = 0L; menuAttempted = false; completed = false
+        activeMode = null; activeTimestamp = 0L; menuClickedAt = 0L; menuAttempted = false; completed = false
         handler.removeCallbacksAndMessages(null)
     }
     override fun onInterrupt() { reset() }
