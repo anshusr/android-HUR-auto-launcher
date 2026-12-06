@@ -4,9 +4,11 @@ import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
+import android.text.InputType
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.pm.ShortcutInfoCompat
@@ -15,9 +17,16 @@ import androidx.core.graphics.drawable.IconCompat
 import rikka.shizuku.Shizuku
 
 class MainActivity : Activity() {
-    companion object { const val PREFS = "aa_setup_prefs"; const val KEY_CAR_MAC = "car_bt_mac" }
+    companion object {
+        const val PREFS = "aa_setup_prefs"
+        const val KEY_CAR_MAC = "car_bt_mac"
+        const val KEY_HOTSPOT_SSID = "hotspot_ssid"
+        const val KEY_HOTSPOT_PASSWORD = "hotspot_password"
+    }
     private lateinit var status: TextView
     private lateinit var macInput: EditText
+    private lateinit var hotspotNameInput: EditText
+    private lateinit var hotspotPasswordInput: EditText
     private val permissionListener = Shizuku.OnRequestPermissionResultListener { _, result ->
         updateStatus()
         if (result != android.content.pm.PackageManager.PERMISSION_GRANTED) toast("Shizuku permission denied; shortcuts will use manual settings.")
@@ -32,6 +41,36 @@ class MainActivity : Activity() {
         layout.addView(status)
         layout.addView(Button(this).apply { text = "Pin AA Setup ON"; setOnClickListener { pin("aa_on", "AA Setup ON", Flow.MODE_ON) } })
         layout.addView(Button(this).apply { text = "Pin AA Setup OFF"; setOnClickListener { pin("aa_off", "AA Setup OFF", Flow.MODE_OFF) } })
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        hotspotNameInput = EditText(this).apply {
+            hint = "Hotspot name (SSID)"
+            setSingleLine(true)
+            setText(prefs.getString(KEY_HOTSPOT_SSID, Config.DEFAULT_HOTSPOT_SSID).orEmpty())
+        }
+        layout.addView(hotspotNameInput)
+        hotspotPasswordInput = EditText(this).apply {
+            hint = "Hotspot password (8–63 characters)"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+            setText(prefs.getString(KEY_HOTSPOT_PASSWORD, Config.DEFAULT_HOTSPOT_PASSWORD).orEmpty())
+        }
+        layout.addView(hotspotPasswordInput)
+        layout.addView(Button(this).apply {
+            text = "Save hotspot credentials"
+            setOnClickListener {
+                val ssid = hotspotNameInput.text.toString().trim()
+                val password = hotspotPasswordInput.text.toString()
+                if (ssid.isBlank() || ssid.length > 32) {
+                    toast("Enter a hotspot name of 1–32 characters")
+                } else if (password.length !in 8..63) {
+                    toast("Enter a hotspot password of 8–63 characters")
+                } else {
+                    prefs.edit().putString(KEY_HOTSPOT_SSID, ssid).putString(KEY_HOTSPOT_PASSWORD, password).apply()
+                    toast("Hotspot credentials saved")
+                }
+            }
+        })
+        layout.addView(TextView(this).apply { text = "AA Setup starts a WPA2 hotspot on 2.4 GHz using these credentials." })
         val currentMac = getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_CAR_MAC, Config.CAR_BT_MAC).orEmpty()
         macInput = EditText(this).apply { hint = "Car Bluetooth MAC (optional)"; setSingleLine(true); setText(currentMac) }
         layout.addView(macInput)
@@ -49,7 +88,7 @@ class MainActivity : Activity() {
         layout.addView(TextView(this).apply { text = "Blank disables Bluetooth auto-trigger. Android may restrict background shortcut launches." })
         layout.addView(Button(this).apply { text = "Accessibility settings"; setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } })
         layout.addView(Button(this).apply { text = "Open Shizuku"; setOnClickListener { launchShizuku() } })
-        setContentView(layout)
+        setContentView(ScrollView(this).apply { addView(layout) })
         updateStatus()
         checkShizuku()
     }

@@ -38,7 +38,10 @@ object Flow {
                 activity.setStatus("Enabling location…")
                 command("Location", "cmd location set-location-enabled true", "settings put secure location_mode 3")
                 activity.setStatus("Starting hotspot…")
-                command("Hotspot", Config.HOTSPOT_ON_CMD)
+                val prefs = activity.getSharedPreferences(MainActivity.PREFS, Activity.MODE_PRIVATE)
+                val ssid = prefs.getString(MainActivity.KEY_HOTSPOT_SSID, Config.DEFAULT_HOTSPOT_SSID).orEmpty()
+                val password = prefs.getString(MainActivity.KEY_HOTSPOT_PASSWORD, Config.DEFAULT_HOTSPOT_PASSWORD).orEmpty()
+                command("Hotspot", Config.hotspotOnCommand(ssid, password))
                 Thread.sleep(2000)
                 ToggleState.arm(MODE_ON)
             } else {
@@ -60,11 +63,23 @@ object Flow {
         return listOf("failed", "failure", "error", "exception", "unknown command", "unknown option", "required argument", "usage:").none(output::contains)
     }
 
-    fun openAndroidAuto(activity: Activity): Boolean = try {
-        val intent = activity.packageManager.getLaunchIntentForPackage("com.google.android.projection.gearhead")
-            ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (intent == null) false else { activity.startActivity(intent); true }
-    } catch (_: Throwable) { false }
+    fun openAndroidAuto(activity: Activity): Boolean {
+        val packageName = "com.google.android.projection.gearhead"
+        val setupIntent = Intent("com.google.android.gms.car.ACTION_CAR_SETUP")
+            .setPackage(packageName)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            if (setupIntent.resolveActivity(activity.packageManager) != null) {
+                activity.startActivity(setupIntent)
+                return true
+            }
+        } catch (_: Throwable) { }
+        return try {
+            val launchIntent = activity.packageManager.getLaunchIntentForPackage(packageName)
+                ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (launchIntent == null) false else { activity.startActivity(launchIntent); true }
+        } catch (_: Throwable) { false }
+    }
 }
 
 class ShortcutRouterActivity : Activity() {
