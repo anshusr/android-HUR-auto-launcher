@@ -35,7 +35,10 @@ class AaAccessibilityService : AccessibilityService() {
                 val more = findNode(root, "More options")
                 if (more != null) {
                     try { menuAttempted = clickNodeOrParent(more) } finally { more.recycle() }
-                    if (menuAttempted) { menuClickedAt = System.currentTimeMillis(); schedulePoll(mode); return }
+                    if (menuAttempted) {
+                        android.util.Log.d(TAG, "Opened Android Auto overflow menu (mode=$mode)")
+                        menuClickedAt = System.currentTimeMillis(); schedulePoll(mode); return
+                    }
                 } else {
                     // If the overflow is already open, proceed directly to its menu entry.
                     menuAttempted = true
@@ -43,6 +46,7 @@ class AaAccessibilityService : AccessibilityService() {
                 }
             }
             if (tryMenuAction(root, mode)) return
+            if (mode == Flow.MODE_ON && hasNode(root, "Stop head unit server")) { complete(); return }
             if (mode == Flow.MODE_OFF && hasNode(root, "Start head unit server")) complete()
             else if (System.currentTimeMillis() - menuClickedAt < 3_000L) schedulePoll(mode)
         } finally { root.recycle() }
@@ -62,6 +66,7 @@ class AaAccessibilityService : AccessibilityService() {
         if (root != null) {
             try {
                 if (tryMenuAction(root, mode)) return
+                if (mode == Flow.MODE_ON && hasNode(root, "Stop head unit server")) { complete(); return }
                 if (mode == Flow.MODE_OFF && hasNode(root, "Start head unit server")) { complete(); return }
             } finally { root.recycle() }
         }
@@ -77,7 +82,10 @@ class AaAccessibilityService : AccessibilityService() {
         val desired = if (mode == Flow.MODE_ON) "Start head unit server" else "Stop head unit server"
         val node = findNode(root, desired) ?: return false
         val clicked = try { clickNodeOrParent(node) } finally { node.recycle() }
-        if (clicked) complete()
+        if (clicked) {
+            android.util.Log.i(TAG, "Clicked '$desired'")
+            complete()
+        }
         return clicked
     }
 
